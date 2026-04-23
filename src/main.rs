@@ -1,3 +1,4 @@
+mod cli;
 mod consts;
 mod loader;
 use dialoguer::{FuzzySelect, theme::ColorfulTheme};

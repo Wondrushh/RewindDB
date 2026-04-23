@@ -4,13 +4,12 @@ use core::{
     result::Result,
 };
 use directories::ProjectDirs;
+use std::{fs::remove_file, io::prelude::*};
 use std::{
     fs::{self, File},
-    io::Error,
     path::PathBuf,
     process::Command,
 };
-use std::{io::prelude::*, path::Path};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -47,6 +46,14 @@ impl PostgresInteractor {
         options: &[DumpOption],
         file_name: Option<&str>,
     ) -> Result<(), RewindDBError> {
+        let mut opt_args: Vec<&str> = Vec::new();
+        for opt in options {
+            match opt {
+                DumpOption::SkipTable(str) => {
+                    opt_args.extend(["--exclude-table-data", str]);
+                }
+            }
+        }
         let out = Command::new("pg_dump")
             .arg("-h")
             .arg(&self.host)
@@ -55,6 +62,7 @@ impl PostgresInteractor {
             .arg("-U")
             .arg(&self.username)
             .env("PGPASSWORD", &self.password)
+            .args(opt_args)
             .arg("-Fc")
             .arg("-d")
             .arg(db_name)
@@ -68,7 +76,7 @@ impl PostgresInteractor {
     }
     pub fn load_db(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
         println!("Path: {}", dump_data.path.to_str().unwrap());
-        let out = Command::new("pg_restore")
+        Command::new("pg_restore")
             .arg("--clean")
             .arg("--if-exists")
             .arg("-h")
@@ -81,9 +89,12 @@ impl PostgresInteractor {
             .arg("-d")
             .arg(&dump_data.name)
             .arg(dump_data.path.to_str().unwrap())
-            .output()
+            .spawn()
             .map_err(|_| RewindDBError::FailedToLoadDump)?;
-        println!("Out: {}", String::from_utf8_lossy(&out.stderr));
+        Ok(())
+    }
+    pub fn rm_dump(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
+        remove_file(&dump_data.path).map_err(|_| RewindDBError::NotFound)?;
         Ok(())
     }
 }
@@ -119,6 +130,12 @@ impl DatabaseInteractor {
     pub fn load_db(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
         match self {
             DatabaseInteractor::Postgres(pg) => pg.load_db(dump_data),
+            // DatabaseInteractor::SqLite(sqlite) => //sqlite.dump_db(db_name, options, file_name),
+        }
+    }
+    pub fn rm_dump(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
+        match self {
+            DatabaseInteractor::Postgres(pg) => pg.rm_dump(dump_data),
             // DatabaseInteractor::SqLite(sqlite) => //sqlite.dump_db(db_name, options, file_name),
         }
     }
