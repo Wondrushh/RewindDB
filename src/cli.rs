@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use console::Style;
@@ -68,7 +70,12 @@ pub fn start_rewind_db() -> Result<()> {
                 bail!("No valid configuration loaded.")
             }
             let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
-            db_int.dump_db(db_name, &[], None)?;
+            let res = db_int.dump_db(db_name, &[], None)?;
+            println!(
+                "Dump of '{}' created successfully! Path to dump: {}",
+                db_name,
+                res.path.to_string_lossy()
+            );
             Ok(())
         }
         Command::Load { db_name } => {
@@ -76,12 +83,16 @@ pub fn start_rewind_db() -> Result<()> {
                 bail!("No valid configuration loaded.")
             }
             let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
-            let dumps = db_int.get_dump_metadata(db_name)?;
-            if let Some(dump) = dumps.get(0) {
-                db_int.load_db(&dump)?;
-            } else {
+            let mut dumps = db_int.get_dump_metadata(db_name)?;
+            dumps.sort_by_key(|d| Reverse(d.created));
+            let Some(dump) = dumps.get(0) else {
                 bail!("There are no database dumps to be loaded!")
-            }
+            };
+            db_int.load_db(&dump)?;
+            println!(
+                "Database dump of '{}' loaded successfully! Loaded file from {} UTC.",
+                db_name, dump.created
+            );
             Ok(())
         }
     }

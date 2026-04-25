@@ -8,6 +8,7 @@ use core::{
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::io;
+use std::process::ExitStatus;
 use std::{error::Error, fmt::Display, fs::remove_file, io::prelude::*};
 use std::{
     fs::{self, File},
@@ -15,6 +16,7 @@ use std::{
     process::Command,
 };
 use time::OffsetDateTime;
+use time::UtcDateTime;
 use time::format_description::well_known::Rfc3339;
 
 #[derive(Debug)]
@@ -88,7 +90,7 @@ impl PostgresInteractor {
                 }
             }
         }
-        let path = create_dump_file_path(db_name, file_name, "dump")?;
+        let (path, when) = create_dump_file_path(db_name, file_name, "dump")?;
         (|| {
             let out = Command::new("pg_dump")
                 .arg("-h")
@@ -110,6 +112,7 @@ impl PostgresInteractor {
             Ok(DatabaseDumpMetadata {
                 name: db_name.to_owned(),
                 path: path,
+                created: when,
             })
         })()
         .map_err(|kind| RewindDBError { kind })
@@ -145,22 +148,36 @@ impl PostgresInteractor {
         &self,
         db_name: &str,
     ) -> Result<Vec<DatabaseDumpMetadata>, RewindDBError> {
-        let dir_content = fs::read_dir(get_data_dir_path()?).map_err(|err| RewindDBError {
-            kind: RewindDBErrorKind::LoadFailed(err),
-        })?;
+        let dir_content =
+            fs::read_dir(get_data_dir_path()?.join(db_name)).map_err(|err| RewindDBError {
+                kind: RewindDBErrorKind::LoadFailed(err),
+            })?;
         let mut res: Vec<DatabaseDumpMetadata> = Vec::new();
         for entry in dir_content {
-            (|| {
-                let entry = entry.map_err(|err| RewindDBErrorKind::LoadFailed(err))?;
-                if entry.path().is_file() {
-                    res.push(DatabaseDumpMetadata {
-                        name: db_name.to_owned(),
-                        path: entry.path(),
-                    });
-                }
-                Ok(())
-            })()
-            .map_err(|kind| RewindDBError { kind })?;
+            let entry = entry.map_err(|err| RewindDBError {
+                kind: RewindDBErrorKind::LoadFailed(err),
+            })?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            };
+            let Some(file_name) = path.file_name().unwrap().to_str() else {
+                continue;
+            };
+            let Some((file_name, _)) = file_name.split_once(".") else {
+                continue;
+            };
+            let Some((_, created)) = file_name.split_once("__") else {
+                continue;
+            };
+            let created = UtcDateTime::parse(created, &Rfc3339).map_err(|_| RewindDBError {
+                kind: RewindDBErrorKind::DumpFilePathErrror,
+            })?;
+            res.push(DatabaseDumpMetadata {
+                name: db_name.to_owned(),
+                path: entry.path(),
+                created,
+            });
         }
         return Ok(res);
     }
@@ -221,9 +238,11 @@ impl DatabaseInteractor {
     }
 }
 
+#[derive(Debug)]
 pub struct DatabaseDumpMetadata {
     pub name: String,
     pub path: PathBuf,
+    pub created: UtcDateTime,
 }
 
 pub enum DumpOption {
@@ -244,21 +263,19 @@ fn create_dump_file_path(
     db_name: &str,
     file_name: Option<&str>,
     file_format: &str,
-) -> Result<PathBuf, RewindDBError> {
+) -> Result<(PathBuf, UtcDateTime), RewindDBError> {
+    let now = UtcDateTime::now().replace_nanosecond(0).unwrap();
+    let iso = now.format(&Rfc3339).unwrap();
     let final_file_name = match file_name {
         Some(name) => &format!("{name}.{file_format}"),
-        None => {
-            let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
-            let iso = now.format(&Rfc3339).unwrap();
-            &format!("{db_name}__{iso}.{file_format}")
-        }
+        None => &format!("{db_name}__{iso}.{file_format}"),
     };
     (|| {
         let data_dir_path = get_data_dir_path()
             .map_err(|_| RewindDBErrorKind::DumpFilePathErrror)?
             .join(db_name);
         fs::create_dir_all(&data_dir_path).map_err(|_| RewindDBErrorKind::DumpFilePathErrror)?;
-        Ok(data_dir_path.join(final_file_name))
+        Ok((data_dir_path.join(final_file_name), now))
     })()
     .map_err(|kind| RewindDBError { kind })
 }

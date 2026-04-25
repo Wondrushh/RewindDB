@@ -1,9 +1,6 @@
-use crate::{
-    consts::*,
-    loader::db_management::PostgresInteractor,
-};
+use crate::{consts::*, loader::db_management::PostgresInteractor};
 use directories::ProjectDirs;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
     fmt::Display,
@@ -19,7 +16,7 @@ use core::{
     result::Result,
 };
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum DatabaseConfiguration {
     Postgres {
         host: String,
@@ -39,19 +36,13 @@ impl DatabaseConfiguration {
                 let f = File::open(
                     create_config_dir_path()
                         .map_err(|err| RewindDBConfigErrorKind::InvalidConfigFile(err))?
-                        .join("postgres.json"),
+                        .join("config.json"),
                 )
                 .map_err(|err| RewindDBConfigErrorKind::NotFound(err))?;
                 let reader = BufReader::new(f);
-                let db_int: PostgresInteractor = serde_json::from_reader(reader)
+                let config: Self = serde_json::from_reader(reader)
                     .map_err(|err| RewindDBConfigErrorKind::InvalidContent(err))?;
-
-                Ok(Self::Postgres {
-                    host: db_int.host,
-                    port: db_int.port,
-                    username: db_int.username,
-                    password: db_int.password,
-                })
+                Ok(config)
             })()
             .map_err(|kind| RewindDBConfigError { kind }),
         }
@@ -64,7 +55,7 @@ impl DatabaseConfiguration {
                 username: _,
                 password: _,
             } => {
-                let dir_path = create_config_dir_path()?.join("postgres.json");
+                let dir_path = create_config_dir_path()?.join("config.json");
 
                 (|| {
                     let mut f =
@@ -145,7 +136,7 @@ impl Error for RewindDBConfigErrorKind {
         match self {
             RewindDBConfigErrorKind::InvalidConfigFile(e) => Some(e),
             RewindDBConfigErrorKind::NotFound(e) => Some(e),
-            RewindDBConfigErrorKind::InvalidContent(_) => None,
+            RewindDBConfigErrorKind::InvalidContent(e) => Some(e),
         }
     }
 }
