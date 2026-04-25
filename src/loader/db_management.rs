@@ -8,14 +8,12 @@ use core::{
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::process::ExitStatus;
 use std::{error::Error, fmt::Display, fs::remove_file, io::prelude::*};
 use std::{
     fs::{self, File},
     path::PathBuf,
     process::Command,
 };
-use time::OffsetDateTime;
 use time::UtcDateTime;
 use time::format_description::well_known::Rfc3339;
 

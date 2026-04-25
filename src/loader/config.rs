@@ -1,4 +1,4 @@
-use crate::{consts::*, loader::db_management::PostgresInteractor};
+use crate::consts::*;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::{
