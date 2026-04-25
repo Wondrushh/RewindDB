@@ -1,5 +1,5 @@
+use super::config::DatabaseConfiguration;
 use super::config::RewindDBConfigError;
-use super::config::{DatabaseConfiguration, SupportedDBSystem};
 use crate::consts::*;
 use core::{
     option::Option::{None, Some},
@@ -8,12 +8,7 @@ use core::{
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::{
-    error::Error,
-    fmt::Display,
-    fs::remove_file,
-    io::{BufReader, prelude::*},
-};
+use std::{error::Error, fmt::Display, fs::remove_file, io::prelude::*};
 use std::{
     fs::{self, File},
     path::PathBuf,
@@ -193,11 +188,16 @@ impl DatabaseInteractor {
             // DatabaseConfiguration::Sqlite { path } => Self::SqLite(SqLiteInteractor { path }),
         }
     }
-    pub fn dump_db(&self, db_name: &str, options: &[DumpOption], file_name: Option<&str>) {
+    pub fn dump_db(
+        &self,
+        db_name: &str,
+        options: &[DumpOption],
+        file_name: Option<&str>,
+    ) -> Result<DatabaseDumpMetadata, RewindDBError> {
         match self {
             DatabaseInteractor::Postgres(pg) => pg.dump_db(db_name, options, file_name),
             // DatabaseInteractor::SqLite(sqlite) => //sqlite.dump_db(db_name, options, file_name),
-        };
+        }
     }
     pub fn load_db(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
         match self {

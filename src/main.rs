@@ -2,13 +2,16 @@ mod cli;
 mod consts;
 mod loader;
 
+use anyhow::Result;
+
 use crate::{
     cli::start_rewind_db,
     // loader::db_management::{DatabaseDumpMetadata, DatabaseInteractor, get_data_dir_path},
 };
 
-fn main() {
-    start_rewind_db();
+fn main() -> Result<()> {
+    start_rewind_db()?;
+    Ok(())
     // let conf = DatabaseConfiguration::Postgres {
     //     host: String::from("localhost"),
     //     port: 5432,

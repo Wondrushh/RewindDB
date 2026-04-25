@@ -1,19 +1,17 @@
 use crate::{
     consts::*,
-    loader::db_management::{DatabaseInteractor, PostgresInteractor},
+    loader::db_management::PostgresInteractor,
 };
 use directories::ProjectDirs;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     error::Error,
     fmt::Display,
-    fs::remove_file,
     io::{self, BufReader, prelude::*},
 };
 use std::{
     fs::{self, File},
     path::PathBuf,
-    process::Command,
 };
 
 use core::{

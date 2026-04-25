@@ -1,9 +1,7 @@
-use std::process::exit;
-
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use console::Style;
-use dialoguer::{Confirm, Input, Select, theme::ColorfulTheme};
+use dialoguer::{Input, theme::ColorfulTheme};
 
 use crate::loader::config::{DatabaseConfiguration, SupportedDBSystem};
 use crate::loader::db_management::DatabaseInteractor;
@@ -70,7 +68,7 @@ pub fn start_rewind_db() -> Result<()> {
                 bail!("No valid configuration loaded.")
             }
             let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
-            db_int.dump_db(db_name, &[], None);
+            db_int.dump_db(db_name, &[], None)?;
             Ok(())
         }
         Command::Load { db_name } => {
