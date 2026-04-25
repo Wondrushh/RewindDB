@@ -78,6 +78,12 @@ pub fn start_rewind_db() -> Result<()> {
                 bail!("No valid configuration loaded.")
             }
             let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
+            let dumps = db_int.get_dump_metadata(db_name)?;
+            if let Some(dump) = dumps.get(0) {
+                db_int.load_db(&dump)?;
+            } else {
+                bail!("There are no database dumps to be loaded!")
+            }
             Ok(())
         }
     }

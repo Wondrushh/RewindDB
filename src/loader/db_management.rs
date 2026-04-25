@@ -146,6 +146,29 @@ impl PostgresInteractor {
         })?;
         Ok(())
     }
+    pub fn get_dump_metadata(
+        &self,
+        db_name: &str,
+    ) -> Result<Vec<DatabaseDumpMetadata>, RewindDBError> {
+        let dir_content = fs::read_dir(get_data_dir_path()?).map_err(|err| RewindDBError {
+            kind: RewindDBErrorKind::LoadFailed(err),
+        })?;
+        let mut res: Vec<DatabaseDumpMetadata> = Vec::new();
+        for entry in dir_content {
+            (|| {
+                let entry = entry.map_err(|err| RewindDBErrorKind::LoadFailed(err))?;
+                if entry.path().is_file() {
+                    res.push(DatabaseDumpMetadata {
+                        name: db_name.to_owned(),
+                        path: entry.path(),
+                    });
+                }
+                Ok(())
+            })()
+            .map_err(|kind| RewindDBError { kind })?;
+        }
+        return Ok(res);
+    }
 }
 
 pub enum DatabaseInteractor {
@@ -188,9 +211,14 @@ impl DatabaseInteractor {
             // DatabaseInteractor::SqLite(sqlite) => //sqlite.dump_db(db_name, options, file_name),
         }
     }
-    // pub fn get_dump_metadata(&self, db_name) -> [DatabaseDumpMetadata] {
-    //
-    // }
+    pub fn get_dump_metadata(
+        &self,
+        db_name: &str,
+    ) -> Result<Vec<DatabaseDumpMetadata>, RewindDBError> {
+        match self {
+            DatabaseInteractor::Postgres(pg) => pg.get_dump_metadata(db_name),
+        }
+    }
 }
 
 pub struct DatabaseDumpMetadata {
