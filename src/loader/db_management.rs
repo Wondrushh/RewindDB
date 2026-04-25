@@ -1,10 +1,19 @@
+use super::config::RewindDBConfigError;
+use super::config::{DatabaseConfiguration, SupportedDBSystem};
 use crate::consts::*;
 use core::{
     option::Option::{None, Some},
     result::Result,
 };
 use directories::ProjectDirs;
-use std::{fs::remove_file, io::prelude::*};
+use serde::{Deserialize, Serialize};
+use std::io;
+use std::{
+    error::Error,
+    fmt::Display,
+    fs::remove_file,
+    io::{BufReader, prelude::*},
+};
 use std::{
     fs::{self, File},
     path::PathBuf,
@@ -14,19 +23,49 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 #[derive(Debug)]
-pub enum RewindDBError {
-    NotFound,
-    FailedToCreateDumpFile,
-    DumpCommandFailed,
-    MissingPath,
-    FailedToLoadDump,
+pub struct RewindDBError {
+    kind: RewindDBErrorKind,
 }
 
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum RewindDBErrorKind {
+    ConfigError(RewindDBConfigError),
+    LoadFailed(io::Error),
+    DumpFailed(io::Error),
+    FileOperationFailed(io::Error),
+    DumpFilePathErrror,
+}
+
+impl Error for RewindDBError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self.kind {
+            RewindDBErrorKind::ConfigError(err) => Some(err),
+            RewindDBErrorKind::DumpFailed(err) => Some(err),
+            RewindDBErrorKind::LoadFailed(err) => Some(err),
+            RewindDBErrorKind::FileOperationFailed(err) => Some(err),
+            RewindDBErrorKind::DumpFilePathErrror => None,
+        }
+    }
+}
+
+impl Display for RewindDBError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.kind {
+            RewindDBErrorKind::DumpFilePathErrror => {
+                write!(f, "couldn't create/find path for dump")
+            }
+            _ => write!(f, "error in rewinding backend"),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct PostgresInteractor {
-    host: String,
-    port: u16,
-    username: String,
-    password: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
 }
 
 // pub struct SqLiteInteractor {
@@ -45,7 +84,7 @@ impl PostgresInteractor {
         db_name: &str,
         options: &[DumpOption],
         file_name: Option<&str>,
-    ) -> Result<(), RewindDBError> {
+    ) -> Result<DatabaseDumpMetadata, RewindDBError> {
         let mut opt_args: Vec<&str> = Vec::new();
         for opt in options {
             match opt {
@@ -54,28 +93,34 @@ impl PostgresInteractor {
                 }
             }
         }
-        let out = Command::new("pg_dump")
-            .arg("-h")
-            .arg(&self.host)
-            .arg("-p")
-            .arg(self.port.to_string())
-            .arg("-U")
-            .arg(&self.username)
-            .env("PGPASSWORD", &self.password)
-            .args(opt_args)
-            .arg("-Fc")
-            .arg("-d")
-            .arg(db_name)
-            .output()
-            .map_err(|_| RewindDBError::DumpCommandFailed)?;
-        let path = create_file_path(db_name, file_name, "dump")?;
-        let mut file = File::create(path).map_err(|_| RewindDBError::FailedToCreateDumpFile)?;
-        file.write_all(&out.stdout)
-            .map_err(|_| RewindDBError::FailedToCreateDumpFile)?;
-        Ok(())
+        let path = create_dump_file_path(db_name, file_name, "dump")?;
+        (|| {
+            let out = Command::new("pg_dump")
+                .arg("-h")
+                .arg(&self.host)
+                .arg("-p")
+                .arg(self.port.to_string())
+                .arg("-U")
+                .arg(&self.username)
+                .env("PGPASSWORD", &self.password)
+                .args(opt_args)
+                .arg("-Fc")
+                .arg("-d")
+                .arg(db_name)
+                .output()
+                .map_err(|err| RewindDBErrorKind::DumpFailed(err))?;
+            let mut file = File::create(&path).map_err(|err| RewindDBErrorKind::DumpFailed(err))?;
+            file.write_all(&out.stdout)
+                .map_err(|err| RewindDBErrorKind::DumpFailed(err))?;
+            Ok(DatabaseDumpMetadata {
+                name: db_name.to_owned(),
+                path: path,
+            })
+        })()
+        .map_err(|kind| RewindDBError { kind })
     }
     pub fn load_db(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
-        println!("Path: {}", dump_data.path.to_str().unwrap());
+        // println!("Path: {}", dump_data.path.to_str().unwrap());
         Command::new("pg_restore")
             .arg("--clean")
             .arg("--if-exists")
@@ -90,11 +135,15 @@ impl PostgresInteractor {
             .arg(&dump_data.name)
             .arg(dump_data.path.to_str().unwrap())
             .spawn()
-            .map_err(|_| RewindDBError::FailedToLoadDump)?;
+            .map_err(|err| RewindDBError {
+                kind: RewindDBErrorKind::LoadFailed(err),
+            })?;
         Ok(())
     }
     pub fn rm_dump(&self, dump_data: &DatabaseDumpMetadata) -> Result<(), RewindDBError> {
-        remove_file(&dump_data.path).map_err(|_| RewindDBError::NotFound)?;
+        remove_file(&dump_data.path).map_err(|err| RewindDBError {
+            kind: RewindDBErrorKind::FileOperationFailed(err),
+        })?;
         Ok(())
     }
 }
@@ -105,7 +154,7 @@ pub enum DatabaseInteractor {
 }
 
 impl DatabaseInteractor {
-    pub fn from_config(config: DatabaseConfiguration) -> Self {
+    pub fn from_config(config: &DatabaseConfiguration) -> Self {
         match config {
             DatabaseConfiguration::Postgres {
                 host,
@@ -113,10 +162,10 @@ impl DatabaseInteractor {
                 username,
                 password,
             } => Self::Postgres(PostgresInteractor {
-                host,
-                port,
-                username,
-                password,
+                host: host.to_string(),
+                port: *port,
+                username: username.to_string(),
+                password: password.to_string(),
             }),
             // DatabaseConfiguration::Sqlite { path } => Self::SqLite(SqLiteInteractor { path }),
         }
@@ -139,18 +188,9 @@ impl DatabaseInteractor {
             // DatabaseInteractor::SqLite(sqlite) => //sqlite.dump_db(db_name, options, file_name),
         }
     }
-}
-
-pub enum DatabaseConfiguration {
-    Postgres {
-        host: String,
-        port: u16,
-        username: String,
-        password: String,
-    },
-    // Sqlite {
-    //     path: String,
-    // },
+    // pub fn get_dump_metadata(&self, db_name) -> [DatabaseDumpMetadata] {
+    //
+    // }
 }
 
 pub struct DatabaseDumpMetadata {
@@ -165,12 +205,14 @@ pub enum DumpOption {
 // Remove pub after tests
 pub fn get_data_dir_path() -> Result<PathBuf, RewindDBError> {
     Ok(ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
-        .ok_or_else(|| RewindDBError::NotFound)?
+        .ok_or(RewindDBError {
+            kind: RewindDBErrorKind::DumpFilePathErrror,
+        })?
         .data_local_dir()
         .to_path_buf())
 }
 
-fn create_file_path(
+fn create_dump_file_path(
     db_name: &str,
     file_name: Option<&str>,
     file_format: &str,
@@ -183,9 +225,14 @@ fn create_file_path(
             &format!("{db_name}__{iso}.{file_format}")
         }
     };
-    let data_dir_path = get_data_dir_path()?.join(db_name);
-    fs::create_dir_all(&data_dir_path).map_err(|_| RewindDBError::NotFound)?;
-    Ok(data_dir_path.join(final_file_name))
+    (|| {
+        let data_dir_path = get_data_dir_path()
+            .map_err(|_| RewindDBErrorKind::DumpFilePathErrror)?
+            .join(db_name);
+        fs::create_dir_all(&data_dir_path).map_err(|_| RewindDBErrorKind::DumpFilePathErrror)?;
+        Ok(data_dir_path.join(final_file_name))
+    })()
+    .map_err(|kind| RewindDBError { kind })
 }
 
 #[cfg(test)]
@@ -202,7 +249,7 @@ mod tests {
             username: String::from("db_operator"),
             password: String::from("prd"),
         };
-        DatabaseInteractor::from_config(config)
+        DatabaseInteractor::from_config(&config)
     }
 
     #[test]
@@ -215,7 +262,8 @@ mod tests {
     fn test_postgres_dump_db() {
         let db_interactor = get_postgres_interactor_fixture();
         db_interactor.dump_db("rust_test", &[], Some("testovaci_jmeno"));
-        let path_to_file = create_file_path("rust_test", Some("testovaci_jmeno"), "dump").unwrap();
+        let path_to_file =
+            create_dump_file_path("rust_test", Some("testovaci_jmeno"), "dump").unwrap();
         assert!(path_to_file.exists());
         let mut file_content = String::new();
         File::open(&path_to_file)
