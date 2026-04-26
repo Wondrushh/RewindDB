@@ -31,6 +31,10 @@ enum Command {
         /// Database name to load
         db_name: String,
     },
+    Clear {
+        /// Clear all database dumps
+        db_name: String,
+    },
     /// Start configuration wizard
     Config,
 }
@@ -106,15 +110,15 @@ pub fn start_rewind_db() -> Result<()> {
             );
             Ok(())
         }
+        Command::Clear { db_name } => {
+            let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
+            let dumps = db_int.get_dump_metadata(db_name)?;
+            for d in dumps {
+                db_int.rm_dump(&d)?
+            }
+            Ok(())
+        }
     }
-    // let = Select::with_theme(&state.cli_theme)
-    //     .with_prompt("Which config to setup")
-    //     .default(0)
-    //     .item("automatic with ACME")
-    //     .item("manual")
-    //     .item("no")
-    //     .interact()?;
-    // Ok(())
 }
 
 fn postgres_config(state: &AppState) -> Result<DatabaseConfiguration> {
@@ -144,6 +148,5 @@ fn postgres_config(state: &AppState) -> Result<DatabaseConfiguration> {
         username: username,
         password: password,
     };
-    // .unwrap_or(|_| Error("Could't save config."));
     Ok(config)
 }
