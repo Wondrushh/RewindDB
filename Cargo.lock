@@ -3,19 +3,6 @@
 version = 4
 
 [[package]]
-name = "RewindDB"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "dialoguer",
- "directories",
- "serde",
- "serde_json",
- "time",
-]
-
-[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -414,6 +401,19 @@ dependencies = [
  "getrandom 0.2.17",
  "libredox",
  "thiserror",
+]
+
+[[package]]
+name = "rewinddb"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dialoguer",
+ "directories",
+ "serde",
+ "serde_json",
+ "time",
 ]
 
 [[package]]
