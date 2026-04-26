@@ -30,8 +30,9 @@ enum Command {
         /// Database name to load
         db_name: String,
     },
+    /// Clear all dumps of a database
     Clear {
-        /// Clear all database dumps
+        /// clear all dumps of this database
         db_name: String,
     },
     /// Start configuration wizard
