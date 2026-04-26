@@ -1,5 +1,4 @@
 use super::config::DatabaseConfiguration;
-use super::config::RewindDBConfigError;
 use crate::consts::*;
 use core::{
     option::Option::{None, Some},
