@@ -67,10 +67,10 @@ cargo build --release
     ```
 
 ## TODOs:
-- [] TESTS!!!
-- [] Support for other DBSs (Sqlite, MySQL...)
-- [] Better command error handling when dumping and loading dumps
-- [] Implement safer password storing
+- [ ] TESTS!!!
+- [ ] Support for other DBSs (Sqlite, MySQL...)
+- [ ] Better command error handling when dumping and loading dumps
+- [ ] Implement safer password storing
 
 ## Version History
 
