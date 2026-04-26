@@ -2,8 +2,7 @@ use std::cmp::Reverse;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use console::Style;
-use dialoguer::{Input, theme::ColorfulTheme};
+use dialoguer::{Input, console::Style, theme::ColorfulTheme};
 
 use crate::loader::config::{DatabaseConfiguration, SupportedDBSystem};
 use crate::loader::db_management::{DatabaseInteractor, DumpOption};
