@@ -61,10 +61,6 @@ cargo build --release
     ```
     rewinddb clear my_database
     ```
-    * Dump a database:
-    ```
-    rewinddb dump my_database
-    ```
 
 ## TODOs:
 - [ ] TESTS!!!
