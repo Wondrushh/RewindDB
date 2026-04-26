@@ -25,7 +25,7 @@ pub struct RewindDBError {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RewindDBErrorKind {
-    ConfigError(RewindDBConfigError),
+    // ConfigError(RewindDBConfigError),
     LoadFailed(io::Error),
     DumpFailed(io::Error),
     FileOperationFailed(io::Error),
@@ -35,7 +35,7 @@ pub enum RewindDBErrorKind {
 impl Error for RewindDBError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match &self.kind {
-            RewindDBErrorKind::ConfigError(err) => Some(err),
+            // RewindDBErrorKind::ConfigError(err) => Some(err),
             RewindDBErrorKind::DumpFailed(err) => Some(err),
             RewindDBErrorKind::LoadFailed(err) => Some(err),
             RewindDBErrorKind::FileOperationFailed(err) => Some(err),
@@ -130,7 +130,7 @@ impl PostgresInteractor {
             .arg("-d")
             .arg(&dump_data.name)
             .arg(dump_data.path.to_str().unwrap())
-            .spawn()
+            .status()
             .map_err(|err| RewindDBError {
                 kind: RewindDBErrorKind::LoadFailed(err),
             })?;

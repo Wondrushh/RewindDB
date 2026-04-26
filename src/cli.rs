@@ -6,7 +6,7 @@ use console::Style;
 use dialoguer::{Input, theme::ColorfulTheme};
 
 use crate::loader::config::{DatabaseConfiguration, SupportedDBSystem};
-use crate::loader::db_management::DatabaseInteractor;
+use crate::loader::db_management::{DatabaseInteractor, DumpOption};
 
 #[derive(Parser)]
 #[command(version, about = "A database backup tool for quick development workflow.", long_about = None)]
@@ -23,6 +23,8 @@ enum Command {
     Dump {
         /// Database name to dump
         db_name: String,
+        #[arg(long)]
+        exclude_table_data: Option<Vec<String>>,
     },
     /// Load a database dump back
     Load {
@@ -65,12 +67,21 @@ pub fn start_rewind_db() -> Result<()> {
             println!("Configuration saved successfully!");
             Ok(())
         }
-        Command::Dump { db_name } => {
+        Command::Dump {
+            db_name,
+            exclude_table_data,
+        } => {
             if let Err(_) = db_conf {
                 bail!("No valid configuration loaded.")
+            };
+            let mut dump_options: Vec<DumpOption> = Vec::new();
+            if let Some(exclude_table_data) = exclude_table_data {
+                for table_name in exclude_table_data {
+                    dump_options.push(DumpOption::SkipTable(table_name.to_owned()));
+                }
             }
             let db_int = DatabaseInteractor::from_config(&db_conf.unwrap());
-            let res = db_int.dump_db(db_name, &[], None)?;
+            let res = db_int.dump_db(db_name, &dump_options, None)?;
             println!(
                 "Dump of '{}' created successfully! Path to dump: {}",
                 db_name,
